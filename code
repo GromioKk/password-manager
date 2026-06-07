@@ -1,0 +1,144 @@
+import os
+import json
+from cryptography.fernet import Fernet
+import hashlib
+
+
+data = {}
+KEY_FILE = 'key.key'
+DATA_FILE = 'passwords.enc'
+
+def generate_key():
+    key = Fernet.generate_key()
+    with open(KEY_FILE, 'wb') as f:
+        f.write(key)
+
+def read_data():
+    with open(DATA_FILE, 'rb') as f:
+        return f.read()
+
+
+def load_key():
+    with open(KEY_FILE, 'rb') as f:
+        return f.read()
+
+
+def save_data(data):
+    key = load_key()
+    fernet = Fernet(key)
+    json_str = json.dumps(data)
+    encrypted = fernet.encrypt(json_str.encode())
+    with open(DATA_FILE, 'wb') as f:
+        f.write(encrypted)
+
+
+def add_z(data):        
+    n = input('Введите название приложения или сайта, для которого желаете сохранить пароль')
+    p = input('Введите пароль, который установите')
+    i = {
+        'name': n,
+        'code': p
+    }
+    data['entries'].append(i)
+
+def show_z(data):
+    entries = data['entries']
+    if not entries:
+        print('Список записей пуст')
+        return False
+    for idx, entries in enumerate(entries, start=1):
+        print(f'{idx}. Сайт: {entries["name"]}, Пар: {entries["code"]}')
+    return True
+
+def delete_z(data):
+    if not show_z(data):
+        print('Список записей пуст')
+        return
+    try:
+        num = int(input('Введите номер записи для удаления'))
+        if 1 <= num <= len(data['entries']):
+            removed = data['entries'].pop(num-1)
+            print(f"Удалена запись {removed['name']}")
+        else:
+            print('Неверный номер')
+    except ValueError:
+        print('Нужно ввести число')
+
+def find_z(data):
+    s = input('Введите название сайты или приложения для поиска в менеджере паролей').lower()
+    found = []
+    for z in data['entries']:
+        if s in z['name'].lower():
+            found.append(z)
+    if not found:
+        print('Ничего не найдено')
+    else:
+        print('Найденные записи:')
+        for idx, entry in enumerate(found, start=1):
+            print(f'{idx}. {entry["name"]} -> {entry["code"]}')
+
+
+def show_menu(data):
+    while True:
+        print('1. Добавить запись')
+        print('2. Показать все записи')
+        print('3. Удалить запись')
+        print('4. Найти запись по сайту')
+        print('5. Выйти')
+
+
+        v = int(input('Выберите функцию: 1,2,3,4 или 5'))
+
+        if v == 1:
+            add_z(data)
+            save_data(data)
+        elif v == 2:
+            show_z(data)
+        elif v == 3:
+            delete_z(data)
+            save_data(data)
+        elif v == 4:
+            find_z(data)
+        elif v == 5:
+            print('Выход из программы...')
+            exit()
+
+def main():
+    if not os.path.exists(KEY_FILE):
+        generate_key()
+    if not os.path.exists(DATA_FILE):
+        print('Первый запуск. Создание менеджера паролей')
+        f = input('Введите мастер-пароль:  ')
+        hf = hashlib.sha256(f.encode()).hexdigest()
+        data = {
+            'master_hash': hf,
+            'entries': []
+        }
+        key = load_key()
+        fernet = Fernet(key)
+        json_str = json.dumps(data)
+        encrypted = fernet.encrypt(json_str.encode())
+        with open(DATA_FILE, 'wb') as f:
+            f.write(encrypted)
+        print('Менеджер паролей создан!')
+        show_menu(data)
+
+    else:
+        print('Вход в менеджер паролей')
+        encrypted = read_data()
+        key = load_key()
+        fernet = Fernet(key)
+        decrypted = fernet.decrypt(encrypted)
+        data = json.loads(decrypted.decode())
+        hf = data['master_hash']
+        f = input('Введите мастер пароль')
+        f = hashlib.sha256(f.encode()).hexdigest()
+        if f == hf:
+            print('Доступ разрешен')
+        else:
+            print('Неверный мастер пароль')
+            exit()
+        show_menu(data)
+
+if __name__ == "__main__":
+    main()
